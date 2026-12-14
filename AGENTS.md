@@ -25,7 +25,8 @@ the plugin, with the built `dist` copied or linked into its `node_modules`.
 
 Publishing is manual: bump `version` in `package.json` on `main`, then `yarn npm publish`.
 `prepublishOnly` runs the build, and `dist` is in `.gitignore`, so it is never committed. Only
-`dist` goes into the package (`files`).
+`dist` and `scripts/` go into the package (`files`); `scripts/` is plain CommonJS that projects run
+from `node_modules`, so it is not built.
 
 Projects that still depend on the unscoped `strapi-api-forms` get nothing from a release here.
 They have to switch the dependency to `@ef2/strapi-api-forms` first.
@@ -43,6 +44,12 @@ They have to switch the dependency to `@ef2/strapi-api-forms` first.
   field, and a provider answers that with a rejected message.
 - A notification's `from` needs an address. Without one the provider rejects the whole message,
   so `resolveSender` falls back to the provider's default sender.
+- `files.privateBucket` (`server/src/private-attachments.ts`) extends the upload provider in
+  `register`, before the upload plugin bootstraps and decides whether to sign media. It marks the
+  plugin's uploads with a `path` and routes on that; the stored record has no path, so signing and
+  deleting route on the bucket in the URL. The submission lifecycle sees unsigned URLs, which is
+  why `getFiles` signs before the mail fetches. Never log an attachment URL: it holds the visitor's
+  file name and, signed, a credential.
 
 ## Branches and pull requests
 

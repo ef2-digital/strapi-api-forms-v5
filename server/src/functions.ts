@@ -171,21 +171,41 @@ function replaceDynamicVariables(message: string, submission: any): string {
  * Process file attachments for email
  */
 async function getFiles(submission: SubmissionType, provider: string): Promise<any[]> {
+	const uploadProvider = strapi.plugin('upload')?.provider as any;
+	const isPrivate = Boolean(await uploadProvider?.isPrivate?.());
+
 	return Promise.all(
 		submission.files.map(async (file) => {
-			const isAbsoluteUrl = /^(https?:\/\/)/.test(file.url);
-			const fileUrl = isAbsoluteUrl ? file.url : `${strapi.config.get('server.url')}${file.url}`;
+			// The lifecycle that sends the mail sees the stored URL, which a private bucket refuses
+			// without a signature. Sign it here; for public files the provider returns it unchanged.
+			let url = file.url;
+			if (isPrivate) {
+				try {
+					url = (await uploadProvider.getSignedUrl(file)).url;
+				} catch (error) {
+					strapi.log.error(`Failed to sign attachment ${file.id}`, error);
+					return null;
+				}
+			}
+			const isAbsoluteUrl = /^(https?:\/\/)/.test(url);
+			const fileUrl = isAbsoluteUrl ? url : `${strapi.config.get('server.url')}${url}`;
 
 			if (provider === 'mailgun') {
 				try {
 					const response = await fetch(fileUrl);
+					if (!response.ok) {
+						// Attaching the error page would send the recipient an XML file instead.
+						strapi.log.error(`Failed to fetch attachment ${file.id}: status ${response.status}`);
+						return null;
+					}
 					const buffer = await response.arrayBuffer();
 					return {
 						filename: file.name,
 						content: Buffer.from(buffer),
 					};
 				} catch (error) {
-					strapi.log.error(`Failed to fetch file: ${fileUrl}`, error);
+					// The URL holds the visitor's file name and, when signed, a credential: log the id only.
+					strapi.log.error(`Failed to fetch attachment ${file.id}`, error);
 					return null;
 				}
 			} else {

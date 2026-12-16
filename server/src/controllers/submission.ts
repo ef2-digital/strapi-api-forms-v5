@@ -3,6 +3,7 @@
  */
 import { factories } from '@strapi/strapi';
 import { cleanupFiles, getFileOptions, getRequestFiles, validateFiles } from '../functions';
+import { PRIVATE_PATH, usesPrivateBucket } from '../private-attachments';
 
 export default factories.createCoreController('plugin::api-forms.submission', ({ strapi }) => ({
 	async post(ctx) {
@@ -51,7 +52,9 @@ export default factories.createCoreController('plugin::api-forms.submission', ({
 			// media library afterwards.
 			if (options.store && requestFiles.length > 0) {
 				const uploadedFiles = await strapi.plugin('upload').service('upload').upload({
-					data: {}, // Optional metadata
+					// The path routes the upload to the private bucket; without one it
+					// lands with the site media.
+					data: usesPrivateBucket() ? { path: PRIVATE_PATH } : {},
 					files: requestFiles,
 				});
 

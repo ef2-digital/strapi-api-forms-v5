@@ -91,6 +91,51 @@ module.exports = {
 };
 ```
 
+### Attachments in a private bucket
+
+Files sent with a form are stored in the media library (`files.store`, on by default). With the
+aws-s3 upload provider they land in the same bucket as the site media, readable by anyone who has
+the URL. Set `files.privateBucket` to keep them in a bucket of their own:
+
+```javascript
+"api-forms": {
+  enabled: true,
+  config: {
+    files: {
+      privateBucket: env('AWS_FORMS_BUCKET'),
+    },
+  },
+},
+```
+
+- The bucket must block all public access and use Object Ownership "Bucket owner enforced". The
+  IAM user of the CMS needs `s3:PutObject`, `s3:PutObjectAcl`, `s3:GetObject` and `s3:DeleteObject`
+  on it. Region and credentials are those of the upload provider.
+- Attachments are then only reachable through a signed URL: the admin and the notification mail
+  sign them, site media keep their public URL. An attachment cannot be replaced in the media
+  library.
+- Without the variable nothing changes.
+
+Attachments stored before the bucket was set stay in the public bucket. Move them with the script
+that ships with the plugin, run from the CMS directory after a build. Each step is its own run,
+and without `--step` it only counts.
+
+The script moves only the files that are still linked to a submission. Files of a deleted
+submission, or of one that was rejected after the upload (spam, for example), stay in the public
+bucket. Check the media library for those separately.
+
+```bash
+node node_modules/@ef2/strapi-api-forms/scripts/move-attachments.js --manifest ~/api-forms-move.jsonl
+node node_modules/@ef2/strapi-api-forms/scripts/move-attachments.js --manifest ~/api-forms-move.jsonl --step copy
+node node_modules/@ef2/strapi-api-forms/scripts/move-attachments.js --manifest ~/api-forms-move.jsonl --step update-db
+node node_modules/@ef2/strapi-api-forms/scripts/move-attachments.js --manifest ~/api-forms-move.jsonl --step delete-originals
+```
+
+Take a database dump before `update-db`. `delete-originals` cannot be undone on a bucket without
+versioning. The manifest holds the old URLs, so file names: it is written with mode 600 and should
+be removed afterwards. Add `--ecosystem <file>` when the CMS reads its env from a pm2 ecosystem
+file.
+
 ## 🚀 Roadmap
 
 Here are the upcoming features and improvements planned for this project:

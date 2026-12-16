@@ -39,7 +39,12 @@ type UploadService = {
 type Provider = Record<string, unknown> & { extend: (obj: object) => void };
 type UploadConfig = {
 	provider?: string;
-	providerOptions?: { s3Options?: { params?: Record<string, unknown> } & Record<string, unknown> };
+	providerOptions?: {
+		baseUrl?: string;
+		rootPath?: string;
+		providerConfig?: unknown;
+		s3Options?: { params?: Record<string, unknown> } & Record<string, unknown>;
+	} & Record<string, unknown>;
 	actionOptions?: Record<string, unknown>;
 };
 
@@ -97,12 +102,18 @@ export const usePrivateAttachments = (
 		return false;
 	}
 
-	const s3Options = config.providerOptions?.s3Options ?? {};
+	// baseUrl is the CDN of the site media: kept, it would end up in the URL of an attachment, which
+	// then is neither signed nor deleted from the private bucket.
+	const { baseUrl, rootPath, providerConfig, s3Options, ...rootOptions } = config.providerOptions ?? {};
+	// S3 options at the root of providerOptions (the old notation) win over s3Options in the aws-s3
+	// provider, including `params` with the public bucket. Merge them the same way before overriding.
+	const merged = { ...s3Options, ...rootOptions } as NonNullable<typeof s3Options>;
 	// Without an explicit ACL the aws-s3 provider writes public-read. The private bucket also blocks
 	// public access, so a public ACL could never apply there anyway.
 	const privateInstance = createPrivateInstance({
-		...config.providerOptions,
-		s3Options: { ...s3Options, params: { ...s3Options.params, Bucket: bucket, ACL: 'bucket-owner-full-control' } },
+		...(rootPath !== undefined && { rootPath }),
+		...(providerConfig !== undefined && { providerConfig }),
+		s3Options: { ...merged, params: { ...merged.params, Bucket: bucket, ACL: 'bucket-owner-full-control' } },
 	});
 
 	const original = {

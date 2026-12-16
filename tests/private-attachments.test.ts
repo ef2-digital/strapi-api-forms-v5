@@ -96,6 +96,33 @@ describe('with a private bucket', () => {
 		expect(usesPrivateBucket()).toBe(true);
 	});
 
+	it('puts the private bucket over the old root-level config, keeping its credentials', () => {
+		const legacy = { accessKeyId: 'key', secretAccessKey: 'secret', region: 'eu-central-1' };
+		strapi.config.get = () => ({
+			provider: 'aws-s3',
+			providerOptions: { ...legacy, params: { Bucket: PUBLIC_BUCKET, signedUrlExpires: 60 } },
+		});
+
+		usePrivateAttachments(strapi, PRIVATE_BUCKET, createPrivate);
+
+		// The provider lets root-level keys win over s3Options, so none may be left there.
+		expect(privateOptions).toEqual({
+			s3Options: { ...legacy, params: { Bucket: PRIVATE_BUCKET, ACL: 'bucket-owner-full-control', signedUrlExpires: 60 } },
+		});
+	});
+
+	it('leaves the CDN address of the site media out of the private instance', () => {
+		strapi.config.get = () => ({
+			provider: 'aws-s3',
+			providerOptions: { baseUrl: 'https://cdn.example.test', rootPath: 'cms', s3Options: { params: { Bucket: PUBLIC_BUCKET } } },
+		});
+
+		usePrivateAttachments(strapi, PRIVATE_BUCKET, createPrivate);
+
+		expect(privateOptions).not.toHaveProperty('baseUrl');
+		expect(privateOptions.rootPath).toBe('cms');
+	});
+
 	it('sends an attachment to the private bucket under hash and ext, keeping the path on the file', async () => {
 		const file = { hash: 'cv_def', ext: '.pdf', path: PRIVATE_PATH } as any;
 

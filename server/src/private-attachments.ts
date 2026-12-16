@@ -134,7 +134,9 @@ export const usePrivateAttachments = (
 			return original[method](file, options);
 		}
 		const copy = withoutPath(file);
-		await privateInstance[method](copy, options ?? actionOptions[method]);
+		// The actionOptions of the site media can carry a year of public caching; a signed attachment
+		// must not stay in a browser or proxy cache.
+		await privateInstance[method](copy, { ...((options ?? actionOptions[method]) as object), CacheControl: 'private, no-store' });
 		file.url = copy.url;
 	};
 

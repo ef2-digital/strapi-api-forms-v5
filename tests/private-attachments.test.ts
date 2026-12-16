@@ -140,6 +140,23 @@ describe('with a private bucket', () => {
 		expect(calls).toEqual(['private.uploadStream', 'private.uploadStream']);
 	});
 
+	it.each(['upload', 'uploadStream'])('does not let an attachment be cached like site media, through %s', async (method) => {
+		const actionOptions = { [method]: { CacheControl: 'max-age=31536000', ContentDisposition: 'attachment' } };
+		const received: unknown[] = [];
+		const config = strapi.config.get();
+		strapi.config.get = () => ({ ...config, actionOptions });
+		usePrivateAttachments(strapi, PRIVATE_BUCKET, () => ({
+			...createPrivate({}),
+			[method]: async (_file: unknown, options: unknown) => {
+				received.push(options);
+			},
+		}));
+
+		await provider[method]({ hash: 'cv_def', ext: '.pdf', path: PRIVATE_PATH });
+
+		expect(received).toEqual([{ CacheControl: 'private, no-store', ContentDisposition: 'attachment' }]);
+	});
+
 	it('keeps site media in the public bucket', async () => {
 		const file = { hash: 'logo_abc', ext: '.png' } as any;
 

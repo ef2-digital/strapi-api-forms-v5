@@ -118,7 +118,11 @@ the URL. Set `files.privateBucket` to keep them in a bucket of their own:
 
 Attachments stored before the bucket was set stay in the public bucket. Move them with the script
 that ships with the plugin, run from the CMS directory after a build. Each step is its own run,
-and without `--step` it only counts:
+and without `--step` it only counts.
+
+The script moves only the files that are still linked to a submission. Files of a deleted
+submission, or of one that was rejected after the upload (spam, for example), stay in the public
+bucket. Check the media library for those separately.
 
 ```bash
 node node_modules/@ef2/strapi-api-forms/scripts/move-attachments.js --manifest ~/api-forms-move.jsonl

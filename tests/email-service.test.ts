@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import emailService from '../server/src/services/email-service';
 
 const FORM = { id: 7, title: 'Contactformulier' };
@@ -101,5 +101,41 @@ describe('the sender of a notification', () => {
 
 		expect(sent[0].from).toBeUndefined();
 		expect(warnings).toHaveLength(0);
+	});
+});
+
+describe('the logs of a notification', () => {
+	it('hold no submitted data and no provider secrets, whatever NODE_ENV is', async () => {
+		const logged: unknown[] = [];
+		const capture = (...args: unknown[]) => {
+			logged.push(args);
+		};
+		const strapi = (globalThis as any).strapi;
+		strapi.plugin = () => ({
+			service: () => ({
+				getProviderSettings: () => ({ provider: 'mailgun', providerOptions: { key: 'mailgun-secret' }, settings: {} }),
+				async send(message: any) {
+					sent.push(message);
+				},
+			}),
+		});
+		strapi.log = { info: capture, warn: capture, error: capture, debug: capture };
+		// Projects set NODE_ENV to a brand name on production, so it cannot tell production apart.
+		const nodeEnv = process.env.NODE_ENV;
+		process.env.NODE_ENV = 'cosmo';
+		const spies = (['log', 'info', 'dir', 'debug'] as const).map((method) => vi.spyOn(console, method).mockImplementation(capture));
+
+		try {
+			await emailService.process(notification({ identifier: 'confirmation', to: 'eMail' }) as any, SUBMISSION as any, FORM as any);
+		} finally {
+			process.env.NODE_ENV = nodeEnv;
+			spies.forEach((spy) => spy.mockRestore());
+		}
+
+		expect(sent).toHaveLength(1);
+		const output = JSON.stringify(logged);
+		expect(output).not.toContain('visitor@example.test');
+		expect(output).not.toContain('mailgun-secret');
+		expect(output).not.toContain('Test');
 	});
 });

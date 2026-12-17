@@ -24,17 +24,10 @@ export default {
 			const referer = submission.referer || null;
 
 			const message = replaceDynamicVariables(notification.message, fields);
+			// Never log the submission or the provider settings: the first holds what the visitor filled
+			// in, the second the provider's API key. NODE_ENV cannot guard this, because projects set it
+			// to a brand name on production.
 			let messageWithReferer = message;
-
-			if (process.env.NODE_ENV !== 'production') {
-				console.log('Processing email notification:', {
-					referer,
-					notification,
-					submission,
-					form,
-					providerSettings,
-				});
-			}
 
 			if (referer && notification.identifier === 'notification') {
 				messageWithReferer += `<br><br>Submitted from: <a href="${referer}" target="_blank" rel="noopener noreferrer">${referer}</a>`;
@@ -90,7 +83,8 @@ export default {
 				strapi.log.error('Failed to process file attachments:', error);
 			}
 
-			strapi.log.info(`Sending email to ${emailAddress}`);
+			// The address of a confirmation is the visitor's: log the form, not the address.
+			strapi.log.info(`Sending the ${notification.identifier} email of form ${form?.id}.`);
 			await strapi.plugin('email').service('email').send(emailSubmission);
 
 			strapi.log.info('Email sent successfully.');
